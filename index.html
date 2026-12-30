@@ -1,0 +1,154 @@
+
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Diablo 2D</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#100d12;color:white;font-family:Arial;overflow:hidden;touch-action:none}
+canvas{display:block;width:100vw;height:100dvh}
+.hud{position:fixed;top:12px;left:12px;background:#17121ddd;padding:10px;border:1px solid #98734c;border-radius:9px;font-size:13px}
+button{color:white;background:#422b26;border:2px solid #a77b48;border-radius:50%;font-weight:bold;touch-action:none}
+#joy{position:fixed;bottom:25px;left:22px;width:120px;height:120px;background:#ffffff22;border:2px solid #aaa8;border-radius:50%}
+#knob{position:absolute;width:48px;height:48px;left:34px;top:34px;background:#c4a078aa;border-radius:50%}
+.actions{position:fixed;bottom:20px;right:18px;width:175px;height:160px}
+.actions button{position:absolute;width:65px;height:65px;font-size:22px}
+#attack{right:0;bottom:0;width:78px;height:78px;background:#8b251e}
+#magic{left:0;bottom:0}
+#potion{right:83px;top:0}
+#bag{position:fixed;right:12px;top:12px;border-radius:8px;padding:10px}
+#inventory{display:none;position:fixed;inset:12%;background:#211923;border:2px solid #b18a52;border-radius:12px;padding:18px;text-align:center;z-index:5}
+#inventory button{border-radius:8px;padding:10px}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div class="hud">
+❤️ <span id="hp">100</span>/100<br>
+⭐ Cấp <span id="level">1</span> | XP <span id="xp">0</span><br>
+🪙 Vàng: <span id="gold">0</span><br>
+⚔️ Sát thương: <span id="dmg">20</span>
+</div>
+<button id="bag">🎒 Túi đồ</button>
+<div id="joy"><div id="knob"></div></div>
+<div class="actions">
+<button id="attack">⚔️</button>
+<button id="magic">🔥</button>
+<button id="potion">❤️</button>
+</div>
+<div id="inventory">
+<h2>🎒 Hành trang</h2>
+<p id="items">Chưa có trang bị</p>
+<button onclick="document.getElementById('inventory').style.display='none'">Đóng</button>
+</div>
+<script>
+const c=document.getElementById('game'),g=c.getContext('2d');
+let W,H,px=0,py=0,hp=100,xp=0,level=1,gold=0,dmg=20;
+let enemies=[],loot=[],items=[],keys={x:0,y:0},last=0;
+function resize(){W=c.width=innerWidth*devicePixelRatio;H=c.height=innerHeight*devicePixelRatio}
+addEventListener('resize',resize);resize();
+function spawn(){
+ enemies.push({x:px+(Math.random()-.5)*650,y:py+(Math.random()-.5)*650,h:50,s:0});
+}
+for(let i=0;i<12;i++)spawn();
+function text(t,x,y,color="white"){g.fillStyle=color;g.fillText(t,x,y)}
+function draw(){
+ g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,W,H);
+ let scale=devicePixelRatio,camX=px-W/scale/2,camY=py-H/scale/2;
+ g.scale(scale,scale);g.translate(-camX,-camY);
+ // Dark fantasy forest
+ g.fillStyle="#243024";g.fillRect(camX,camY,W/scale,H/scale);
+ for(let x=Math.floor(camX/90)*90;x<camX+W/scale+90;x+=90)
+ for(let y=Math.floor(camY/90)*90;y<camY+H/scale+90;y+=90){
+ g.fillStyle=((x+y)/90%2>0)?"#293729":"#30402d";
+ g.fillRect(x,y,88,88);
+ if((Math.abs(x*7+y*3)%5)<2){
+ g.fillStyle="#17251c";g.beginPath();g.arc(x+45,y+42,25,0,7);g.fill();
+ g.fillStyle="#51402c";g.fillRect(x+41,y+42,8,30);
+ }}
+ // player
+ g.fillStyle="#17121b";g.beginPath();g.arc(px,py+5,17,0,7);g.fill();
+ g.fillStyle="#b83c32";g.fillRect(px-11,py-22,22,31);
+ g.fillStyle="#e6c39a";g.beginPath();g.arc(px,py-25,10,0,7);g.fill();
+ g.fillStyle="#ddd";g.fillRect(px+10,py-20,5,25);
+ // monsters
+ enemies.forEach(e=>{
+ g.fillStyle="#17131b";g.beginPath();g.arc(e.x,e.y,17,0,7);g.fill();
+ g.fillStyle="#79934b";g.fillRect(e.x-11,e.y-15,22,25);
+ g.fillStyle="#e33";g.fillRect(e.x-13,e.y-28,26,4);
+ g.fillStyle="#a22";g.fillRect(e.x-13,e.y-28,26*e.h/50,4);
+ });
+ // loot
+ loot.forEach(l=>{
+ g.fillStyle=l.type==="gold"?"#ffdc39":"#a65dff";
+ g.beginPath();g.arc(l.x,l.y,8,0,7);g.fill();
+ });
+ requestAnimationFrame(draw);
+}
+function update(){
+ px+=keys.x*3.5;py+=keys.y*3.5;
+ enemies.forEach(e=>{
+ let dx=px-e.x,dy=py-e.y,d=Math.hypot(dx,dy);
+ if(d>24){e.x+=dx/d*.65;e.y+=dy/d*.65}
+ else if(Math.random()<.025){hp=Math.max(0,hp-4);updateHUD()}
+ });
+ loot=loot.filter(l=>{
+ if(Math.hypot(l.x-px,l.y-py)<30){
+ if(l.type==="gold")gold+=l.value;
+ else {items.push(l.name);dmg+=5}
+ updateHUD();return false
+ }return true
+ });
+ if(hp<=0){alert("Bạn đã gục ngã! Hãy tải lại trang để chơi lại.");hp=100}
+}
+function updateHUD(){
+ document.getElementById("hp").textContent=hp;
+ document.getElementById("xp").textContent=xp;
+ document.getElementById("level").textContent=level;
+ document.getElementById("gold").textContent=gold;
+ document.getElementById("dmg").textContent=dmg;
+ document.getElementById("items").textContent=items.join(", ")||"Chưa có trang bị";
+}
+function hit(power=1){
+ enemies.forEach(e=>{
+ if(Math.hypot(e.x-px,e.y-py)<100){
+ e.h-=dmg*power;
+ if(e.h<=0){
+ xp+=20;
+ loot.push({x:e.x,y:e.y,type:"gold",value:10});
+ if(Math.random()<.35){
+ let name=["Kiếm Hỏa Ngục","Giáp Bóng Đêm","Nhẫn Ma Thuật"][Math.floor(Math.random()*3)];
+ loot.push({x:e.x+15,y:e.y+15,type:"item",name});
+ }
+ if(xp>=level*100){xp=0;level++;hp=100;dmg+=5}
+ }
+ }
+ });
+ enemies=enemies.filter(e=>e.h>0);
+ while(enemies.length<12)spawn();
+ updateHUD();
+}
+document.getElementById("attack").onpointerdown=e=>{e.preventDefault();hit()};
+document.getElementById("magic").onpointerdown=e=>{e.preventDefault();hit(2)};
+document.getElementById("potion").onpointerdown=e=>{e.preventDefault();hp=Math.min(100,hp+35);updateHUD()};
+document.getElementById("bag").onclick=()=>document.getElementById("inventory").style.display="block";
+// Joystick
+const joy=document.getElementById("joy"),knob=document.getElementById("knob");
+let active=false;
+function move(e){
+ let r=joy.getBoundingClientRect(),dx=e.clientX-r.left-r.width/2,dy=e.clientY-r.top-r.height/2;
+ let len=Math.hypot(dx,dy),max=42;
+ if(len>max){dx*=max/len;dy*=max/len}
+ knob.style.transform=`translate(${dx}px,${dy}px)`;
+ keys.x=dx/max;keys.y=dy/max;
+}
+joy.onpointerdown=e=>{active=true;joy.setPointerCapture(e.pointerId);move(e)};
+joy.onpointermove=e=>{if(active)move(e)};
+joy.onpointerup=joy.onpointercancel=()=>{active=false;keys.x=keys.y=0;knob.style.transform="translate(0,0)"};
+setInterval(update,16);
+draw();updateHUD();
+</script>
+</body>
+</html>
